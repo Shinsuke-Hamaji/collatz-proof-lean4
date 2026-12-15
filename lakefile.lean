@@ -7,9 +7,6 @@ package «collatz-proof-lean4» where
 require lean4lean from git
   "gh:digama0/lean4lean.git"
 
-require mathlib from git
-  "gh:leanprover-community/mathlib4.git" @ "v4.36.0"
-
 @[default_target]
 lean_lib «JSP000941» where
   srcDir := "."
