@@ -46,6 +46,25 @@ jobs:
           echo '{"export_file_path": "exported_env_nanoda.ndjson", "num_threads": 2, "permitted_axioms": ["propext", "Classical.choice", "Quot.sound", "Lean.trustCompiler", "Lean.ofReduceBool", "Lean.ofReduceNat"], "unpermitted_axiom_hard_error": false, "nat_extension": true, "string_extension": true}' > nanoda_config.json
           /tmp/nanoda_lib/target/release/nanoda_bin nanoda_config.json
 
+          echo "=== Inspecting sorryAx in exported_env_nanoda.ndjson ==="
+          python3 -c '
+import json
+
+with open("exported_env_nanoda.ndjson", encoding="utf-8") as f:
+    for idx, line in enumerate(f, 1):
+        line = line.strip()
+        if not line:
+            continue
+        if "sorryAx" in line:
+            try:
+                obj = json.loads(line)
+                name = obj.get("name") or obj.get("const", {}).get("name") or "<unknown>"
+                kind = obj.get("kind") or "<unknown>"
+                print(f"Line {idx}: kind={kind}, name={name}")
+            except Exception:
+                print(f"Line {idx}: {line[:240]}")
+'
+
       - name: Cache con-leche build
         id: cache-con-leche
         uses: actions/cache@v4
@@ -67,4 +86,4 @@ jobs:
             (cd /tmp/lean4export && lake build)
           fi
           lake env /tmp/lean4export/.lake/build/bin/lean4export '«JSP-000941»' > exported_env_conleche.ndjson
-          /tmp/con-leche/.lake/build/bin/con-leche --jobs=2 exported_env_conleche.ndjson
+          /tmp/con-leche/.lake/build/bin/con-leche --jobs=2 exported_env.ndjson
