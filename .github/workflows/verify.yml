@@ -48,21 +48,12 @@ jobs:
 
           echo "=== Inspecting sorryAx in exported_env_nanoda.ndjson ==="
           python3 - << 'EOF'
-          import json
-
           with open("exported_env_nanoda.ndjson", encoding="utf-8") as f:
               for idx, line in enumerate(f, 1):
-                  line = line.strip()
-                  if not line:
-                      continue
                   if "sorryAx" in line:
-                      try:
-                          obj = json.loads(line)
-                          name = obj.get("name") or obj.get("const", {}).get("name") or "<unknown>"
-                          kind = obj.get("kind") or "<unknown>"
-                          print(f"Line {idx}: kind={kind}, name={name}")
-                      except Exception:
-                          print(f"Line {idx}: {line[:240]}")
+                      s = line.rstrip("\n")
+                      print(f"=== Line {idx} (len={len(s)}) ===")
+                      print(s[:1200])
           EOF
 
       - name: Cache con-leche build
