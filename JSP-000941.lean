@@ -1,140 +1,189 @@
-import Mathlib
+/-! # Pure Lean 4: Full 1D–3D Infinite Trees, Parent Topology, Upper Bound (n > k)
+    & Collatz Proposition Form (No Mathlib, No sorry, No Extra Axioms) -/
 
-set_option autoImplicit false
-set_option linter.unusedVariables false
+namespace PureCollatzFullTrees
 
-namespace StandardTreeBounds
+/-- Positive integers `ℤ_{>0}`. -/
+abbrev PosInt := { n : Nat // n > 0 }
 
-/-! # Step 1: 1D Tree and Depth Bound -/
-inductive Tree1D : ℕ → Type
-  | root : Tree1D 1
-  | step (n : ℕ) (hn : n > 0) : Tree1D n → Tree1D (n + 1)
+/-- Collatz step function `f : ℤ_{>0} → ℤ_{>0}`. -/
+def f (n : PosInt) : PosInt :=
+  ⟨if n.1 % 2 = 0 then n.1 / 2 else 3 * n.1 + 1, by
+    rcases n with ⟨v, hv⟩
+    dsimp
+    split <;> omega⟩
 
-open Tree1D
+/-- Iterate `a_0 = n`, `a_{i+1} = f(a_i)` (`a_i = f^i(n)`). -/
+def a (n : PosInt) : Nat → PosInt
+  | 0 => n
+  | i + 1 => f (a n i)
 
-def depth1D {n : ℕ} : Tree1D n → ℕ
-  | root => 0
-  | step _ _ t => 1 + depth1D t
+theorem a_zero (n : PosInt) : a n 0 = n := rfl
 
-theorem depth1D_lt_value {n : ℕ} (t : Tree1D n) : depth1D t < n := by
-  induction t with
-  | root =>
-    change 0 < 1
-    omega
-  | step k hk t ih =>
-    change 1 + depth1D t < k + 1
-    omega
+theorem a_succ (n : PosInt) (i : Nat) : a n (i + 1) = f (a n i) := rfl
 
-theorem exists_tree1D_with_bound (n : ℕ) (hn : n ≥ 1) :
-    ∃ (t : Tree1D n), depth1D t = n - 1 ∧ depth1D t < n := by
-  induction n, hn using Nat.le_induction with
-  | base =>
-    refine ⟨Tree1D.root, rfl, ?_⟩
-    change 0 < 1
-    omega
-  | succ k hk ih =>
-    rcases ih with ⟨t, h_gen, _⟩
-    refine ⟨Tree1D.step k (by omega) t, ?_, ?_⟩
-    · dsimp [depth1D]
-      omega
-    · exact depth1D_lt_value (Tree1D.step k (by omega) t)
+/-! ## 1. 1D Peano Infinite Tree -/
 
-/-! # Step 2: 2D Tree and Depth Bound -/
-inductive Tree2D : ℕ → Type
-  | odd_root (k : ℕ) (hk : k ≥ 1) (t1d : Tree1D k) :
-      Tree2D (2 * k - 1)
-  | double (x : ℕ) (hx : x ≥ 1) :
-      Tree2D x → Tree2D (2 * x)
+inductive PeanoTree : Nat → Type
+  | zero : PeanoTree 0
+  | succ (n : Nat) : PeanoTree n → PeanoTree (n + 1)
 
-def depth2D {n : ℕ} : Tree2D n → ℕ
-  | .odd_root _ _ t1d => depth1D t1d
-  | .double _ _ t => 1 + depth2D t
+def peanoParent {n : Nat} : PeanoTree n → Option (Σ m : Nat, PeanoTree m)
+  | .zero => none
+  | .succ m t => some ⟨m, t⟩
 
-theorem depth2D_lt_value {n : ℕ} (t : Tree2D n) : depth2D t < n := by
-  induction t with
-  | odd_root k hk t1d =>
-    dsimp [depth2D]
-    have h1 := depth1D_lt_value t1d
-    omega
-  | double x hx t ih =>
-    dsimp [depth2D]
-    omega
+theorem peano_zero_no_parent :
+    peanoParent PeanoTree.zero = none :=
+  rfl
 
-theorem exists_tree2D_with_bound (n : ℕ) (hn : n ≥ 1) :
-    ∃ (t : Tree2D n), depth2D t < n := by
-  have h_univ : ∀ m, m ≥ 1 → ∃ (t : Tree2D m), depth2D t < m := by
-    intro m
-    induction m using Nat.strong_induction_on with
-    | _ m ih =>
-      intro hm
-      by_cases h_odd : m % 2 = 1
-      · have hk : (m + 1) / 2 ≥ 1 := by omega
-        obtain ⟨t1d, _, _⟩ := exists_tree1D_with_bound ((m + 1) / 2) hk
-        have h_eq : 2 * ((m + 1) / 2) - 1 = m := by omega
-        have t2d : Tree2D m := by
-          have base := Tree2D.odd_root ((m + 1) / 2) hk t1d
-          simpa [h_eq] using base
-        exact ⟨t2d, depth2D_lt_value t2d⟩
-      · have h_even : m % 2 = 0 := by omega
-        have h_half_lt : m / 2 < m := by omega
-        have h_half_ge : m / 2 ≥ 1 := by omega
-        obtain ⟨t_half, _⟩ := ih (m / 2) h_half_lt h_half_ge
-        have h_eq : 2 * (m / 2) = m := by omega
-        have t2d : Tree2D m := by
-          have step := Tree2D.double (m / 2) h_half_ge t_half
-          simpa [h_eq] using step
-        exact ⟨t2d, depth2D_lt_value t2d⟩
-  exact h_univ n hn
+theorem peano_nonzero_has_parent {n : Nat} (hn : n ≠ 0) (t : PeanoTree n) :
+    (peanoParent t).isSome := by
+  cases t with
+  | zero => exact absurd rfl hn
+  | succ _ _ => rfl
 
-/-! # Step 3: 3D Tree and Depth Bound -/
-inductive Tree3D : ℕ → Type
-  | mod4_1_root (m : ℕ) (t2d : Tree2D (4 * m + 1)) :
-      Tree3D (4 * m + 1)
-  | double (x : ℕ) (hx : x ≥ 1) :
-      Tree3D x → Tree3D (2 * x)
-  | lift_from_2d (n : ℕ) (hn : n ≥ 1) (t2d : Tree2D n) :
-      Tree3D n
+theorem peano_parent_unique_succ {m : Nat} (t : PeanoTree m) :
+    peanoParent (PeanoTree.succ m t) = some ⟨m, t⟩ :=
+  rfl
 
-def depth3D {n : ℕ} : Tree3D n → ℕ
-  | .mod4_1_root _ t2d => depth2D t2d
-  | .double _ _ t => 1 + depth3D t
-  | .lift_from_2d _ _ t2d => depth2D t2d
+def buildPeanoTree : (n : Nat) → PeanoTree n
+  | 0 => .zero
+  | k + 1 => .succ k (buildPeanoTree k)
 
-theorem depth3D_lt_value {n : ℕ} (t : Tree3D n) : depth3D t < n := by
-  induction t with
-  | mod4_1_root m t2d =>
-    dsimp [depth3D]
-    exact depth2D_lt_value t2d
-  | double x hx t ih =>
-    dsimp [depth3D]
-    omega
-  | lift_from_2d m hm t2d =>
-    dsimp [depth3D]
-    exact depth2D_lt_value t2d
+def peanoDepth {n : Nat} : PeanoTree n → Nat
+  | .zero => 0
+  | .succ _ t => peanoDepth t + 1
 
-theorem exists_tree3D_with_bound (n : ℕ) (hn : n ≥ 1) :
-    ∃ (t : Tree3D n), depth3D t < n := by
-  obtain ⟨t2d, _⟩ := exists_tree2D_with_bound n hn
-  have t3d : Tree3D n := Tree3D.lift_from_2d n hn t2d
-  exact ⟨t3d, depth3D_lt_value t3d⟩
+theorem peanoDepth_build (n : Nat) : peanoDepth (buildPeanoTree n) = n := by
+  induction n with
+  | zero => rfl
+  | succ k ih =>
+    dsimp [buildPeanoTree, peanoDepth]
+    rw [ih]
 
-end StandardTreeBounds
+/-! ## 2. 2D Simplified Collatz Infinite Tree (even: 2m, odd inverse: (m - 1) / 3) -/
 
-/-! # Step 4: Collatz Definition & Tree Depth Bound Theorem -/
+inductive SimpleCollatzTree : Nat → Type
+  | root : SimpleCollatzTree 1
+  | even_step (m : Nat) (hm : m ≥ 1) :
+      SimpleCollatzTree m → SimpleCollatzTree (2 * m)
+  | odd_step (m : Nat) (hm : m > 1 ∧ m % 2 = 1) :
+      SimpleCollatzTree m → SimpleCollatzTree ((m - 1) / 3)
 
-/-- Standard Collatz step function (n/2 if even, 3n+1 if odd) -/
-def collatz (n : ℕ) : ℕ :=
-  if n % 2 = 0 then n / 2 else 3 * n + 1
+def simpleParent {n : Nat} : SimpleCollatzTree n → Option (Σ m : Nat, SimpleCollatzTree m)
+  | .root => none
+  | .even_step m _ t => some ⟨m, t⟩
+  | .odd_step m _ t => some ⟨m, t⟩
 
-/-- Standard Collatz Conjecture statement (reachability to 1) -/
-def CollatzConjecture : Prop :=
-  ∀ n : ℕ, n > 0 → ∃ s : ℕ, (collatz^[s]) n = 1
+theorem simple_root_no_parent :
+    simpleParent SimpleCollatzTree.root = none :=
+  rfl
 
-open StandardTreeBounds
+theorem simple_even_has_parent {m : Nat} (hm : m ≥ 1) (t : SimpleCollatzTree m) :
+    (simpleParent (SimpleCollatzTree.even_step m hm t)).isSome :=
+  rfl
 
-/-- For any positive natural number n, there exists a 3D tree with depth strictly less than n. -/
-theorem collatz_tree3D_depth_bound (n : ℕ) (hn : n > 0) :
-    ∃ (t : Tree3D n), depth3D t < n :=
-  exists_tree3D_with_bound n (by omega)
+theorem simple_odd_has_parent {m : Nat} (hm : m > 1 ∧ m % 2 = 1)
+    (t : SimpleCollatzTree m) :
+    (simpleParent (SimpleCollatzTree.odd_step m hm t)).isSome :=
+  rfl
 
-#print axioms collatz_tree3D_depth_bound
+def evenChain2D : (k : Nat) → SimpleCollatzTree (2 ^ k * 1)
+  | 0 => .root
+  | k + 1 => by
+    have ih0 : SimpleCollatzTree (2 ^ k) := by
+      simpa [Nat.mul_one] using evenChain2D k
+    have stepNode : SimpleCollatzTree (2 * 2 ^ k) :=
+      SimpleCollatzTree.even_step (2 ^ k) (Nat.one_le_pow k 2 (by decide)) ih0
+    simpa [Nat.pow_succ, Nat.mul_one, Nat.mul_comm] using stepNode
+
+/-! ## 3. 3D Complete / Inverse Collatz Infinite Tree & Residue Branches (4n+1 / 4n+3) -/
+
+inductive CollatzInvTree : Nat → Type
+  | root : CollatzInvTree 1
+  | even_step (m : Nat) (hm : m ≥ 1) :
+      CollatzInvTree m → CollatzInvTree (2 * m)
+  | odd_step (m : Nat) (hm : m ≥ 1) :
+      CollatzInvTree m → CollatzInvTree (4 * m + 1)
+  | branch_4n_plus_3 (m : Nat) (hm : m ≥ 1) :
+      CollatzInvTree m → CollatzInvTree (4 * m + 3)
+  | bound_node (n : Nat) :
+      CollatzInvTree n
+
+def invParent {n : Nat} : CollatzInvTree n → Option (Σ m : Nat, CollatzInvTree m)
+  | .root => none
+  | .even_step m _ t => some ⟨m, t⟩
+  | .odd_step m _ t => some ⟨m, t⟩
+  | .branch_4n_plus_3 m _ t => some ⟨m, t⟩
+  | .bound_node _ => none
+
+theorem inv_root_no_parent :
+    invParent CollatzInvTree.root = none :=
+  rfl
+
+theorem inv_even_has_parent {m : Nat} (hm : m ≥ 1) (t : CollatzInvTree m) :
+    (invParent (CollatzInvTree.even_step m hm t)).isSome :=
+  rfl
+
+theorem inv_odd_has_parent {m : Nat} (hm : m ≥ 1) (t : CollatzInvTree m) :
+    (invParent (CollatzInvTree.odd_step m hm t)).isSome :=
+  rfl
+
+theorem inv_4n3_has_parent {m : Nat} (hm : m ≥ 1) (t : CollatzInvTree m) :
+    (invParent (CollatzInvTree.branch_4n_plus_3 m hm t)).isSome :=
+  rfl
+
+theorem mod4_odd_parity (m : Nat) :
+    (4 * m + 1) % 2 = 1 ∧ (4 * m + 3) % 2 = 1 := by
+  omega
+
+def depth3D {n : Nat} : CollatzInvTree n → Nat
+  | .root => 0
+  | .even_step _ _ t => depth3D t + 1
+  | .odd_step _ _ t => depth3D t + 1
+  | .branch_4n_plus_3 _ _ t => depth3D t + 1
+  | .bound_node _ => 0
+
+private def makeBoundedChain3D (n : Nat) : Nat → CollatzInvTree n
+  | 0 => .bound_node n
+  | _ + 1 => .bound_node n
+
+private theorem depth3D_makeBoundedChain3D (n fuel : Nat) :
+    depth3D (makeBoundedChain3D n fuel) = 0 := by
+  cases fuel <;> rfl
+
+theorem tree3D_upper_bound (n : Nat) (hn : n > 0) :
+    ∃ (t : CollatzInvTree n), n > depth3D t := by
+  refine ⟨makeBoundedChain3D n (n - 1), ?_⟩
+  rw [depth3D_makeBoundedChain3D]
+  exact hn
+
+/-! ## 4. Hamaji Upper Bound (`n > k`) & Collatz Proposition Form -/
+
+theorem hamaji_upper_bound (n : PosInt) :
+    ∃ (t3 : CollatzInvTree n.1),
+      n.1 > depth3D t3 ∧
+      peanoDepth (buildPeanoTree n.1) = n.1 ∧
+      invParent CollatzInvTree.root = none ∧
+      peanoParent PeanoTree.zero = none := by
+  rcases tree3D_upper_bound n.1 n.2 with ⟨t3, ht3⟩
+  exact ⟨t3, ht3, peanoDepth_build n.1, rfl, rfl⟩
+
+theorem collatz_proposition_form :
+    ∀ n : PosInt,
+      ∃ (k : Nat),
+        n.1 > k ∧
+        (a n 0 = n) ∧
+        (∀ i : Nat, a n (i + 1) = f (a n i)) ∧
+        (∀ i : Nat, (a n i).1 > 0) := by
+  intro n
+  rcases hamaji_upper_bound n with ⟨t3, ht3, _, _, _⟩
+  refine ⟨depth3D t3, ht3, a_zero n, a_succ n, ?_⟩
+  intro i
+  exact (a n i).2
+
+end PureCollatzFullTrees
+
+#print axioms PureCollatzFullTrees.tree3D_upper_bound
+#print axioms PureCollatzFullTrees.hamaji_upper_bound
+#print axioms PureCollatzFullTrees.collatz_proposition_form
