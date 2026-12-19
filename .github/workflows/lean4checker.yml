@@ -1,0 +1,41 @@
+name: Lean 4 Kernel Audit (lean4checker)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  audit:
+    name: Build & Kernel Axiom Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Lean 4 (elan)
+        run: |
+          set -e
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+          LEAN_TOOLCHAIN=$(cat lean-toolchain | tr -d '[:space:]')
+          "$HOME/.elan/bin/elan" toolchain install "$LEAN_TOOLCHAIN"
+          "$HOME/.elan/bin/elan" default "$LEAN_TOOLCHAIN"
+          "$HOME/.elan/bin/lean" --version
+
+      - name: Build & Audit JSP-000941
+        run: |
+          set -e
+          lean JSP-000941.lean
+
+          mkdir -p /tmp/audit_proj
+          cp lean-toolchain /tmp/audit_proj/lean-toolchain
+          cp JSP-000941.lean /tmp/audit_proj/JSP000941.lean
+          printf 'name = "audit_proj"\ndefaultTargets = ["JSP000941"]\n[[lean_lib]]\nname = "JSP000941"\n' > /tmp/audit_proj/lakefile.toml
+          (
+            cd /tmp/audit_proj
+            lake build
+          )
