@@ -78,3 +78,28 @@ jobs:
           fi
           lake env /tmp/lean4export/.lake/build/bin/lean4export '«JSP-000941»' > exported_env_conleche.ndjson
           /tmp/con-leche/.lake/build/bin/con-leche --jobs=2 exported_env_conleche.ndjson
+
+      - name: Cache con-ron build
+        id: cache-con-ron
+        uses: actions/cache@v4
+        with:
+          path: /tmp/con-ron/target/release/con-ron
+          key: con-ron-build-v1
+
+      - name: Build and verify with con-ron
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ steps.cache-con-ron.outputs.cache-hit }}" != "true" ]; then
+            gh repo clone leanprover/con-ron /tmp/con-ron -- --depth 1
+            cargo build --release --manifest-path /tmp/con-ron/Cargo.toml --bin con-ron
+          fi
+          if [ ! -f exported_env_conleche.ndjson ]; then
+            if [ ! -d /tmp/lean4export ]; then
+              gh repo clone leanprover/lean4export /tmp/lean4export -- --depth 1
+              cp lean-toolchain /tmp/lean4export/
+              (cd /tmp/lean4export && lake build)
+            fi
+            lake env /tmp/lean4export/.lake/build/bin/lean4export '«JSP-000941»' > exported_env_conleche.ndjson
+          fi
+          /tmp/con-ron/target/release/con-ron --jobs=2 exported_env_conleche.ndjson
